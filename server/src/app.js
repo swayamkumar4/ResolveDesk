@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import incidentRoutes from "./modules/incidents/incident.routes.js";
+import { notFound, errorHandler } from "./middleware/error.middleware.js";
 
 const app = express();
 
@@ -14,5 +16,10 @@ app.get("/", (req, res) => {
         message: "ResolveDesk API is running"
     });
 });
+
+app.use("/api/incidents", incidentRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
