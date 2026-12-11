@@ -2,9 +2,10 @@ import {
   DEFAULT_INCIDENT_FORM_VALUES,
   INCIDENT_CATEGORIES,
   INCIDENT_PRIORITIES,
+  INCIDENT_STATUSES,
 } from "../constants/incident.constants.js";
 
-export const validateIncident = (values) => {
+export const validateIncident = (values, { includeStatus = false } = {}) => {
   const errors = {};
   const title = typeof values.title === "string" ? values.title.trim() : "";
   const description =
@@ -30,6 +31,10 @@ export const validateIncident = (values) => {
     errors.priority = "Select a valid priority.";
   }
 
+  if (includeStatus && !INCIDENT_STATUSES.includes(values.status)) {
+    errors.status = "Select a valid status.";
+  }
+
   return errors;
 };
 
@@ -38,6 +43,11 @@ export const createIncidentPayload = (values) => ({
   description: values.description.trim(),
   category: values.category,
   priority: values.priority,
+});
+
+export const updateIncidentPayload = (values) => ({
+  ...createIncidentPayload(values),
+  status: values.status,
 });
 
 export const getDefaultIncidentFormValues = () => ({

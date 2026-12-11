@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Plus, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
+import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import IncidentTable from "../components/incidents/IncidentTable.jsx";
-import { getIncidents } from "../services/incident.service.js";
+import {
+  deleteIncident,
+  getIncidents,
+} from "../services/incident.service.js";
 
 let incidentsRequest;
 
-const requestIncidents = () => {
+const requestIncidents = ({ force = false } = {}) => {
+  if (force) return getIncidents();
   if (!incidentsRequest) {
-    incidentsRequest = getIncidents().finally(() => {
-      incidentsRequest = undefined;
+    const request = getIncidents().finally(() => {
+      if (incidentsRequest === request) incidentsRequest = undefined;
     });
+    incidentsRequest = request;
   }
   return incidentsRequest;
 };
@@ -34,9 +41,14 @@ function IncidentsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [selectedIncident, setSelectedIncident] = useState(null);
+  const [deletingIncidentId, setDeletingIncidentId] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
   const refreshInProgress = useRef(false);
+  const deleteInProgress = useRef(false);
   const isMounted = useRef(false);
   const requestId = useRef(0);
+  const incidentsHeadingRef = useRef(null);
 
   useEffect(() => {
     isMounted.current = true;
@@ -71,7 +83,13 @@ function IncidentsPage() {
   }, []);
 
   const refreshIncidents = useCallback(async () => {
-    if (refreshInProgress.current || !isMounted.current) return;
+    if (
+      refreshInProgress.current ||
+      deleteInProgress.current ||
+      !isMounted.current
+    ) {
+      return;
+    }
 
     refreshInProgress.current = true;
     const currentRequestId = ++requestId.current;
@@ -97,13 +115,100 @@ function IncidentsPage() {
         );
       }
     } finally {
-      refreshInProgress.current = false;
       if (isMounted.current && requestId.current === currentRequestId) {
+        refreshInProgress.current = false;
         setRefreshing(false);
         setLoading(false);
       }
     }
   }, [incidents]);
+
+  const handleDeleteIncident = (incident) => {
+    if (deleteInProgress.current) return;
+    setSelectedIncident(incident);
+    setDeleteError("");
+  };
+
+  const cancelDelete = () => {
+    if (deleteInProgress.current) return;
+    setSelectedIncident(null);
+    setDeleteError("");
+  };
+
+  const confirmDelete = async () => {
+    if (
+      deleteInProgress.current ||
+      !selectedIncident ||
+      !isMounted.current
+    ) {
+      return;
+    }
+
+    const incidentToDelete = selectedIncident;
+    deleteInProgress.current = true;
+    setDeletingIncidentId(incidentToDelete._id);
+    setDeleteError("");
+
+    try {
+      const response = await deleteIncident(incidentToDelete._id);
+      if (!response?.success) {
+        throw new Error(response?.message || "Incident could not be deleted.");
+      }
+
+      if (!isMounted.current) return;
+
+      requestId.current += 1;
+      incidentsRequest = undefined;
+      setIncidents((current) =>
+        current?.filter((incident) => incident._id !== incidentToDelete._id) ??
+        current,
+      );
+      setTotal((current) => Math.max(0, current - 1));
+      setSelectedIncident(null);
+      setErrorMessage("");
+      toast.success("Incident deleted successfully.");
+
+      const currentRequestId = ++requestId.current;
+      refreshInProgress.current = true;
+      setRefreshing(true);
+
+      try {
+        const page = getIncidentPage(await requestIncidents({ force: true }));
+        if (isMounted.current && requestId.current === currentRequestId) {
+          setIncidents(page.incidents);
+          setTotal(page.total);
+          setErrorMessage("");
+        }
+      } catch (error) {
+        if (isMounted.current && requestId.current === currentRequestId) {
+          const message =
+            error.userMessage ||
+            error.message ||
+            "Unable to refresh incidents.";
+          setErrorMessage(
+            `Refreshing failed. The displayed incident data may be outdated. ${message}`,
+          );
+        }
+      } finally {
+        if (isMounted.current && requestId.current === currentRequestId) {
+          refreshInProgress.current = false;
+          setRefreshing(false);
+        }
+      }
+    } catch (error) {
+      if (isMounted.current) {
+        const message =
+          error.userMessage ||
+          error.message ||
+          "Unable to delete the incident. Please try again.";
+        setDeleteError(message);
+        toast.error(message);
+      }
+    } finally {
+      deleteInProgress.current = false;
+      if (isMounted.current) setDeletingIncidentId(null);
+    }
+  };
 
   if (!incidents && (loading || refreshing)) {
     return (
@@ -143,7 +248,7 @@ function IncidentsPage() {
               <button
                 type="button"
                 onClick={refreshIncidents}
-                disabled={refreshing}
+                disabled={refreshing || Boolean(deletingIncidentId)}
                 className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <RefreshCw
@@ -166,12 +271,12 @@ function IncidentsPage() {
   return (
     <div className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <PageHeading />
+        <PageHeading headingRef={incidentsHeadingRef} />
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={refreshIncidents}
-            disabled={refreshing}
+            disabled={refreshing || Boolean(deletingIncidentId)}
             aria-label="Refresh incidents"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -246,17 +351,38 @@ function IncidentsPage() {
             </Link>
           </div>
         ) : (
-          <IncidentTable incidents={incidents} />
+          <IncidentTable
+            incidents={incidents}
+            onDelete={handleDeleteIncident}
+            deletingIncidentId={deletingIncidentId}
+          />
         )}
       </section>
+
+      <ConfirmDialog
+        isOpen={Boolean(selectedIncident)}
+        title="Delete Incident?"
+        description={`Are you sure you want to delete ${selectedIncident?.title ?? "this incident"}? This action cannot be undone.`}
+        confirmLabel="Delete Incident"
+        loadingLabel="Deleting Incident…"
+        onCancel={cancelDelete}
+        onConfirm={confirmDelete}
+        isPending={Boolean(deletingIncidentId)}
+        errorMessage={deleteError}
+        fallbackFocusRef={incidentsHeadingRef}
+      />
     </div>
   );
 }
 
-function PageHeading() {
+function PageHeading({ headingRef }) {
   return (
     <div>
-      <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-2xl font-semibold tracking-tight text-slate-900"
+      >
         Incidents
       </h2>
       <p className="mt-1 text-sm text-slate-500">

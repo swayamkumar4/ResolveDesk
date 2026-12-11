@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   DEFAULT_INCIDENT_FORM_VALUES,
   INCIDENT_CATEGORIES,
   INCIDENT_PRIORITIES,
+  INCIDENT_STATUSES,
 } from "../../constants/incident.constants.js";
 import { validateIncident } from "../../utils/incident.validation.js";
 
@@ -11,6 +12,8 @@ function IncidentForm({
   onSubmit,
   isSubmitting = false,
   submitLabel = "Create Incident",
+  loadingLabel = "Creating Incident…",
+  showStatus = false,
   onCancel,
 }) {
   const [values, setValues] = useState(() => ({
@@ -19,6 +22,7 @@ function IncidentForm({
   }));
   const [errors, setErrors] = useState({});
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const submissionInProgress = useRef(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -26,7 +30,7 @@ function IncidentForm({
     setValues(nextValues);
 
     if (hasSubmitted || errors[name]) {
-      const nextErrors = validateIncident(nextValues);
+      const nextErrors = validateIncident(nextValues, { includeStatus: showStatus });
       setErrors((currentErrors) => ({
         ...currentErrors,
         [name]: nextErrors[name],
@@ -34,15 +38,21 @@ function IncidentForm({
     }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting || submissionInProgress.current) return;
     setHasSubmitted(true);
 
-    const validationErrors = validateIncident(values);
+    const validationErrors = validateIncident(values, { includeStatus: showStatus });
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
 
-    onSubmit(values);
+    submissionInProgress.current = true;
+    try {
+      await onSubmit(values);
+    } finally {
+      submissionInProgress.current = false;
+    }
   };
 
   const titleErrorId = errors.title ? "incident-title-error" : undefined;
@@ -55,6 +65,7 @@ function IncidentForm({
   const priorityErrorId = errors.priority
     ? "incident-priority-error"
     : undefined;
+  const statusErrorId = errors.status ? "incident-status-error" : undefined;
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
@@ -85,6 +96,7 @@ function IncidentForm({
               type="text"
               value={values.title}
               onChange={handleChange}
+              disabled={isSubmitting}
               maxLength={100}
               required
               aria-required="true"
@@ -121,6 +133,7 @@ function IncidentForm({
               name="description"
               value={values.description}
               onChange={handleChange}
+              disabled={isSubmitting}
               maxLength={1000}
               rows={5}
               required
@@ -162,6 +175,7 @@ function IncidentForm({
                 name="category"
                 value={values.category}
                 onChange={handleChange}
+                disabled={isSubmitting}
                 required
                 aria-required="true"
                 aria-invalid={Boolean(errors.category)}
@@ -196,6 +210,7 @@ function IncidentForm({
                 name="priority"
                 value={values.priority}
                 onChange={handleChange}
+                disabled={isSubmitting}
                 required
                 aria-required="true"
                 aria-invalid={Boolean(errors.priority)}
@@ -217,6 +232,43 @@ function IncidentForm({
               )}
             </div>
           </div>
+
+          {showStatus && (
+            <div>
+              <label
+                htmlFor="incident-status"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Status <span className="text-red-600" aria-hidden="true">*</span>
+              </label>
+              <select
+                id="incident-status"
+                name="status"
+                value={values.status ?? ""}
+                onChange={handleChange}
+                disabled={isSubmitting}
+                required
+                aria-required="true"
+                aria-invalid={Boolean(errors.status)}
+                aria-describedby={statusErrorId}
+                className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 ${
+                  errors.status ? "border-red-300" : "border-slate-300"
+                }`}
+              >
+                <option value="">Select a status</option>
+                {INCIDENT_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+              {errors.status && (
+                <p id="incident-status-error" className="mt-1.5 text-sm text-red-600">
+                  {errors.status}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -240,7 +292,7 @@ function IncidentForm({
               aria-hidden="true"
             />
           )}
-          {isSubmitting ? "Creating Incident…" : submitLabel}
+          {isSubmitting ? loadingLabel : submitLabel}
         </button>
       </div>
     </form>

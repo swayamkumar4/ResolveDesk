@@ -12,7 +12,11 @@ const formatDate = (dateValue) => {
   }).format(date);
 };
 
-function IncidentTable({ incidents = [] }) {
+function IncidentTable({
+  incidents = [],
+  onDelete,
+  deletingIncidentId = null,
+}) {
   if (incidents.length === 0) {
     return (
       <div className="px-5 py-12 text-center sm:px-6">
@@ -72,10 +76,11 @@ function IncidentTable({ incidents = [] }) {
                   </Link>
                   <button
                     type="button"
-                    disabled
-                    aria-label={`Delete incident ${incident.title} (not available yet)`}
-                    title="Delete will be available later"
-                    className="cursor-not-allowed rounded-md p-2 text-slate-300"
+                    onClick={() => onDelete?.(incident)}
+                    disabled={Boolean(deletingIncidentId)}
+                    aria-label={`Delete incident ${incident.title}`}
+                    title="Delete incident"
+                    className="rounded-md p-2 text-slate-500 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Trash2 size={16} aria-hidden="true" />
                   </button>
