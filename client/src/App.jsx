@@ -48,7 +48,7 @@ const LoginPage = lazy(() =>
 function PageLoader() {
     return (
         <div
-            className="flex min-h-[300px] flex-col items-center justify-center gap-3"
+            className="flex min-h-75 flex-col items-center justify-center gap-3"
             role="status"
             aria-live="polite"
         >

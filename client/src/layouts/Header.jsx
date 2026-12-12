@@ -19,7 +19,7 @@ function Header({
     };
 
     return (
-        <header className="flex min-h-[72px] items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-8">
+        <header className="flex min-h-18 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-8">
 
             <div className="flex min-w-0 items-center gap-3">
 
